@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Email Campaign Manager</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+
+<!-- Firebase SDKs -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'DM Sans',system-ui,sans-serif;font-size:14px;background:#f8fafc;color:#1e293b;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+/* SETUP BANNER */
+.setup-screen{position:fixed;inset:0;background:rgba(15,23,42,.92);z-index:999;display:flex;align-items:center;justify-content:center;padding:20px}
+.setup-card{background:#fff;border-radius:16px;max-width:600px;width:100%;padding:32px;box-shadow:0 24px 64px rgba(0,0,0,.3)}
+.setup-title{font-size:20px;font-weight:600;color:#0f172a;margin-bottom:6px}
+.setup-sub{font-size:13px;color:#64748b;margin-bottom:24px;line-height:1.6}
+.setup-step{display:flex;gap:14px;margin-bottom:18px;align-items:flex-start}
+.step-num{width:26px;height:26px;background:#14b8a6;color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0;margin-top:1px}
+.step-content{flex:1}
+.step-title{font-size:13px;font-weight:600;color:#1e293b;margin-bottom:3px}
+.step-desc{font-size:12px;color:#64748b;line-height:1.5}
+.step-link{color:#14b8a6;text-decoration:none;font-weight:500}
+.step-link:hover{text-decoration:underline}
+.setup-code{background:#0f172a;border-radius:8px;padding:14px 16px;margin:8px 0;font-family:monospace;font-size:11px;color:#94a3b8;line-height:1.7;overflow-x:auto}
+.setup-code .hl{color:#14b8a6}
+.setup-code .str{color:#fbbf24}
+.setup-dismiss{width:100%;padding:11px;background:#14b8a6;color:#fff;border:none;border-radius:8px;font-size:14px;font-family:inherit;font-weight:600;cursor:pointer;margin-top:8px;transition:background .15s}
+.setup-dismiss:hover{background:#0d9488}
+
+/* HEADER */
+.header{background:#0f172a;height:52px;display:flex;align-items:center;padding:0 20px;gap:20px;flex-shrink:0}
+.logo{color:#fff;font-weight:600;font-size:15px;display:flex;align-items:center;gap:8px}
+.logo-icon{width:28px;height:28px;background:#14b8a6;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px}
+.tabs{display:flex;gap:4px;background:#1e293b;border-radius:8px;padding:3px}
+.tab{padding:5px 14px;border-radius:6px;border:none;cursor:pointer;font-size:13px;font-family:inherit;background:transparent;color:#94a3b8;transition:all .15s}
+.tab.active{background:#0f172a;color:#fff;font-weight:500}
+.header-actions{margin-left:auto;display:flex;align-items:center;gap:10px}
+
+/* SYNC INDICATOR */
+.sync-pill{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:20px;background:#1e293b;font-size:11px;color:#94a3b8}
+.sync-dot{width:7px;height:7px;border-radius:50%;background:#94a3b8;flex-shrink:0;transition:background .3s}
+.sync-dot.live{background:#22c55e;box-shadow:0 0 0 2px rgba(34,197,94,.25)}
+.sync-dot.saving{background:#f59e0b;animation:blink .8s infinite}
+.sync-dot.error{background:#ef4444}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+
+.btn-primary{background:#14b8a6;color:#fff;border:none;padding:7px 14px;border-radius:7px;font-size:13px;font-family:inherit;font-weight:500;cursor:pointer;transition:background .15s}
+.btn-primary:hover{background:#0d9488}
+.btn-ghost{background:transparent;color:#94a3b8;border:1px solid #334155;padding:6px 12px;border-radius:7px;font-size:13px;font-family:inherit;cursor:pointer;transition:all .15s}
+.btn-ghost:hover{background:#1e293b;color:#fff}
+
+/* MAIN */
+.main{flex:1;overflow:hidden;display:flex;flex-direction:column}
+
+/* LOADING */
+.loading{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px}
+.spinner{width:32px;height:32px;border:3px solid #e2e8f0;border-top-color:#14b8a6;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* TRACKER */
+.tracker-wrap{flex:1;overflow:auto;padding:16px 20px}
+.tracker-header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.tracker-title{font-size:16px;font-weight:600;color:#0f172a}
+.campaign-count{background:#e2e8f0;color:#475569;font-size:12px;font-weight:500;padding:2px 8px;border-radius:20px}
+.search-box{margin-left:auto;padding:7px 12px;border:1px solid #e2e8f0;border-radius:7px;font-size:13px;font-family:inherit;width:220px;background:#fff;color:#1e293b}
+.search-box:focus{outline:none;border-color:#14b8a6}
+
+.table-wrap{background:#fff;border-radius:10px;border:1px solid #e2e8f0;overflow:auto}
+table{width:100%;border-collapse:collapse;min-width:1200px}
+th{background:#f8fafc;padding:10px 12px;text-align:left;font-size:12px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid #e2e8f0;white-space:nowrap;position:sticky;top:0;z-index:1}
+td{padding:10px 12px;border-bottom:1px solid #f1f5f9;vertical-align:middle;font-size:13px;color:#334155}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:#f8fafc;cursor:pointer}
+
+.status-badge{display:inline-flex;align-items:center;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:600;white-space:nowrap}
+.s-complete{background:#dcfce7;color:#15803d}
+.s-mkt-approved{background:#d1fae5;color:#059669}
+.s-proofing{background:#fef9c3;color:#a16207}
+.s-pr-approved{background:#fed7aa;color:#c2410c}
+.s-pr-complete{background:#ffedd5;color:#ea580c}
+.s-new{background:#e2e8f0;color:#475569}
+
+.check-icon{width:16px;height:16px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px}
+.check-yes{background:#dcfce7;color:#15803d}
+.check-no{background:#f1f5f9;color:#cbd5e1}
+
+.rdm-badge{display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600}
+.rdm-rdm{background:#dbeafe;color:#1d4ed8}
+.rdm-nrdm{background:#fce7f3;color:#be185d}
+.rdm-rdmfh{background:#ede9fe;color:#7c3aed}
+
+.edit-btn{padding:4px 10px;border-radius:5px;border:1px solid #e2e8f0;background:#fff;color:#475569;font-size:12px;font-family:inherit;cursor:pointer;transition:all .15s}
+.edit-btn:hover{background:#14b8a6;color:#fff;border-color:#14b8a6}
+.edit-btn.danger:hover{background:#ef4444;border-color:#ef4444}
+
+/* BUILDER */
+.builder-layout{flex:1;display:flex;overflow:hidden}
+.builder-sidebar{width:320px;flex-shrink:0;border-right:1px solid #e2e8f0;overflow-y:auto;background:#fff}
+.builder-main{flex:1;overflow:hidden;display:flex;flex-direction:column;background:#f8fafc}
+.preview-header{display:flex;align-items:center;gap:12px;padding:12px 20px;background:#fff;border-bottom:1px solid #e2e8f0}
+.preview-title{font-size:13px;font-weight:600;color:#0f172a;flex:1}
+.preview-subtitle{font-size:11px;color:#94a3b8}
+.preview-actions{display:flex;gap:8px}
+.builder-preview{flex:1;overflow-y:auto;padding:20px}
+
+.sidebar-section{padding:16px 18px;border-bottom:1px solid #f1f5f9}
+.section-title{font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.6px;margin-bottom:12px}
+.field-group{margin-bottom:10px}
+.field-label{font-size:11px;font-weight:600;color:#64748b;margin-bottom:4px;display:block}
+.field-input{width:100%;padding:7px 10px;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;font-family:inherit;color:#1e293b;background:#fff;transition:border .15s}
+.field-input:focus{outline:none;border-color:#14b8a6}
+select.field-input{cursor:pointer}
+.field-row{display:flex;gap:8px}
+.field-row .field-group{flex:1}
+.qa-check{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.qa-check label{font-size:13px;color:#334155;cursor:pointer;display:flex;align-items:center;gap:6px}
+.qa-check input[type=checkbox]{width:15px;height:15px;cursor:pointer;accent-color:#14b8a6}
+
+/* EMAIL CANVAS */
+.email-canvas{max-width:600px;margin:0 auto;background:#fff;border-radius:10px;border:1px solid #e2e8f0;overflow:hidden}
+.email-meta{background:#0f172a;color:#94a3b8;padding:12px 16px;font-size:12px}
+.email-meta strong{color:#fff;display:block;margin-bottom:4px;font-size:13px}
+
+.email-block{border-bottom:2px dashed #e2e8f0}
+.email-block:last-of-type{border-bottom:none}
+.block-header{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#f8fafc;border-bottom:1px solid #f1f5f9}
+.block-type-label{font-size:10px;font-weight:700;letter-spacing:.8px;padding:3px 8px;border-radius:4px;text-transform:uppercase}
+.bt-banner{background:#dbeafe;color:#1e40af}
+.bt-mf{background:#d1fae5;color:#065f46}
+.bt-sub{background:#ede9fe;color:#6d28d9}
+.bt-footer{background:#f1f5f9;color:#475569}
+.block-body{padding:12px 14px}
+.block-asset{font-size:13px;font-weight:500;color:#1e293b;margin-bottom:6px}
+.block-detail{font-size:11px;color:#64748b;margin-bottom:3px;display:flex;align-items:flex-start;gap:5px}
+.block-detail-label{color:#94a3b8;min-width:40px;flex-shrink:0}
+.block-detail-val{word-break:break-all}
+.block-img{background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:8px 12px;margin:8px 0;font-size:11px;color:#64748b;font-family:monospace;word-break:break-all}
+.block-actions{display:flex;gap:6px;padding:8px 14px;border-top:1px solid #f1f5f9;background:#fafafa}
+.block-btn{padding:4px 10px;border-radius:5px;border:1px solid #e2e8f0;background:#fff;font-size:11px;font-family:inherit;cursor:pointer;color:#475569;transition:all .15s}
+.block-btn:hover{background:#14b8a6;color:#fff;border-color:#14b8a6}
+.block-btn.danger:hover{background:#ef4444;border-color:#ef4444}
+.add-block-btn{margin:12px;border:2px dashed #e2e8f0;border-radius:8px;padding:14px;text-align:center;color:#94a3b8;font-size:13px;cursor:pointer;transition:all .15s;background:transparent}
+.add-block-btn:hover{border-color:#14b8a6;color:#14b8a6;background:#f0fdf9}
+.no-campaign{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;color:#94a3b8}
+
+/* MODAL */
+.modal-overlay{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:100;display:flex;align-items:center;justify-content:center;padding:20px}
+.modal{background:#fff;border-radius:12px;width:560px;max-height:85vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.2)}
+.modal-header{padding:18px 20px 14px;border-bottom:1px solid #f1f5f9;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:#fff;z-index:1}
+.modal-title{font-size:15px;font-weight:600;color:#0f172a}
+.modal-close{background:none;border:none;font-size:18px;color:#94a3b8;cursor:pointer;padding:2px 6px;border-radius:4px;line-height:1}
+.modal-close:hover{background:#f1f5f9}
+.modal-body{padding:18px 20px}
+.modal-footer{padding:14px 20px;border-top:1px solid #f1f5f9;display:flex;justify-content:flex-end;gap:8px;position:sticky;bottom:0;background:#fff}
+.modal-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.modal-group{margin-bottom:12px}
+.modal-label{font-size:12px;font-weight:600;color:#64748b;margin-bottom:5px;display:block}
+.modal-input{width:100%;padding:8px 11px;border:1px solid #e2e8f0;border-radius:7px;font-size:13px;font-family:inherit;color:#1e293b}
+.modal-input:focus{outline:none;border-color:#14b8a6}
+textarea.modal-input{height:70px;resize:vertical}
+select.modal-input{cursor:pointer}
+.btn-cancel{padding:8px 16px;border:1px solid #e2e8f0;border-radius:7px;background:#fff;color:#475569;font-size:13px;font-family:inherit;cursor:pointer}
+.btn-save{padding:8px 16px;border:none;border-radius:7px;background:#14b8a6;color:#fff;font-size:13px;font-family:inherit;font-weight:500;cursor:pointer}
+.hidden{display:none!important}
+
+/* TOAST */
+.toast{position:fixed;bottom:24px;right:24px;background:#0f172a;color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;z-index:500;opacity:0;transform:translateY(8px);transition:all .25s;pointer-events:none}
+.toast.show{opacity:1;transform:translateY(0)}
+.toast.success{border-left:3px solid #22c55e}
+.toast.error{border-left:3px solid #ef4444}
+
+img { pointer-events: auto !important; }
+a { cursor: pointer; }
+</style>
+</head>
+<body>
+
+
+
+<!-- ═══ AUTH SCREEN ══════════════════════════════════════════════════════════ -->
+<div id="auth-screen" style="position:fixed;inset:0;background:#0f172a;z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px">
+  <div style="background:#1e293b;border-radius:16px;width:100%;max-width:420px;padding:36px;border:1px solid #334155">
+    
+    <!-- Logo -->
+    <div style="text-align:center;margin-bottom:28px">
+      <div style="width:48px;height:48px;background:#14b8a6;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font-size:22px;margin-bottom:12px">✉</div>
+      <div style="color:#fff;font-size:18px;font-weight:600">Email Campaign Manager</div>
+      <div style="color:#64748b;font-size:13px;margin-top:4px">Bath & Body Works</div>
+    </div>
+
+    <!-- Tabs -->
+    <div style="display:flex;background:#0f172a;border-radius:8px;padding:3px;margin-bottom:24px">
+      <button id="auth-tab-login" onclick="authSwitchTab('login')" style="flex:1;padding:8px;border:none;border-radius:6px;background:#1e293b;color:#fff;font-size:13px;font-family:inherit;font-weight:500;cursor:pointer">Sign In</button>
+      <button id="auth-tab-signup" onclick="authSwitchTab('signup')" style="flex:1;padding:8px;border:none;border-radius:6px;background:transparent;color:#64748b;font-size:13px;font-family:inherit;cursor:pointer">Create Account</button>
+    </div>
+
+    <!-- Error message -->
+    <div id="auth-error" style="display:none;background:#7f1d1d;color:#fca5a5;padding:10px 14px;border-radius:8px;font-size:13px;margin-bottom:16px"></div>
+
+    <!-- Name field (signup only) -->
+    <div id="auth-name-wrap" style="display:none;margin-bottom:14px">
+      <label style="display:block;font-size:12px;font-weight:600;color:#64748b;margin-bottom:5px">Full Name</label>
+      <input id="auth-name" type="text" placeholder="Jane Smith" style="width:100%;padding:10px 12px;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#fff;font-size:14px;font-family:inherit;box-sizing:border-box">
+    </div>
+
+    <!-- Email -->
+    <div style="margin-bottom:14px">
+      <label style="display:block;font-size:12px;font-weight:600;color:#64748b;margin-bottom:5px">Email</label>
+      <input id="auth-email" type="email" placeholder="you@bbw.com" style="width:100%;padding:10px 12px;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#fff;font-size:14px;font-family:inherit;box-sizing:border-box">
+    </div>
+
+    <!-- Password -->
+    <div style="margin-bottom:24px">
+      <label style="display:block;font-size:12px;font-weight:600;color:#64748b;margin-bottom:5px">Password</label>
+      <input id="auth-password" type="password" placeholder="••••••••" style="width:100%;padding:10px 12px;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#fff;font-size:14px;font-family:inherit;box-sizing:border-box">
+    </div>
+
+    <!-- Submit button -->
+    <button id="auth-submit-btn" onclick="authSubmit()" style="width:100%;padding:11px;background:#14b8a6;color:#fff;border:none;border-radius:8px;font-size:14px;font-family:inherit;font-weight:600;cursor:pointer">Sign In</button>
+
+    <!-- Switch link -->
+    <div style="text-align:center;margin-top:16px;font-size:13px;color:#64748b">
+      <span id="auth-switch-text">Don't have an account?</span>
+      <button id="auth-switch-btn" onclick="authSwitchTab('signup')" style="background:none;border:none;color:#14b8a6;font-size:13px;font-family:inherit;cursor:pointer;font-weight:500">Create one</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ SETUP INSTRUCTIONS SCREEN ══════════════════════════════════════════ -->
+<div class="setup-screen" id="setup-screen">
+  <div class="setup-card">
+    <div class="setup-title">🔥 Connect Firebase — One-Time Setup</div>
+    <div class="setup-sub">This takes about 5 minutes. Once done, all your team's data syncs in real-time and you're ready to add login later with zero changes to the database.</div>
+
+    <div class="setup-step">
+      <div class="step-num">1</div>
+      <div class="step-content">
+        <div class="step-title">Create a Firebase project</div>
+        <div class="step-desc">Go to <a href="https://console.firebase.google.com" target="_blank" class="step-link">console.firebase.google.com</a> → "Add project" → name it (e.g. <em>ecm-bbw</em>) → disable Google Analytics → Create project.</div>
+      </div>
+    </div>
+
+    <div class="setup-step">
+      <div class="step-num">2</div>
+      <div class="step-content">
+        <div class="step-title">Add a Web App &amp; get your config</div>
+        <div class="step-desc">In your project → click the <strong>&lt;/&gt;</strong> Web icon → register app → copy the <code>firebaseConfig</code> object.</div>
+      </div>
+    </div>
+
+    <div class="setup-step">
+      <div class="step-num">3</div>
+      <div class="step-content">
+        <div class="step-title">Enable Firestore</div>
+        <div class="step-desc">Left sidebar → <strong>Build → Firestore Database</strong> → Create database → <strong>Start in test mode</strong> → Choose a region → Enable.<br><em>(Test mode = anyone can read/write. Fine for now; lock it down when you add login.)</em></div>
+      </div>
+    </div>
+
+    <div class="setup-step">
+      <div class="step-num">4</div>
+      <div class="step-content">
+        <div class="step-title">Paste your config into this file</div>
+        <div class="step-desc">Open this HTML file in a code editor (Notepad, VS Code, etc.) and find the section marked <code style="color:#14b8a6">PASTE YOUR FIREBASE CONFIG HERE</code>. Replace the placeholder values with your actual config. Save &amp; reopen.</div>
+        <div class="setup-code">
+<span class="hl">const</span> firebaseConfig = {<br>
+&nbsp;&nbsp;apiKey: <span class="str">"YOUR_API_KEY"</span>,<br>
+&nbsp;&nbsp;authDomain: <span class="str">"your-project.firebaseapp.com"</span>,<br>
+&nbsp;&nbsp;projectId: <span class="str">"your-project-id"</span>,<br>
+&nbsp;&nbsp;storageBucket: <span class="str">"your-project.appspot.com"</span>,<br>
+&nbsp;&nbsp;messagingSenderId: <span class="str">"123456789"</span>,<br>
+&nbsp;&nbsp;appId: <span class="str">"1:123:web:abc123"</span><br>
+};
+        </div>
+      </div>
+    </div>
+
+    <div class="setup-step">
+      <div class="step-num">5</div>
+      <div class="step-content">
+        <div class="step-title">Share the file with your team</div>
+        <div class="step-desc">Anyone who opens this HTML file (same config) will see the same live data instantly. Later when you add login, we'll restrict access by email domain.</div>
+      </div>
+    </div>
+
+    <button class="setup-dismiss" onclick="dismissSetup()">I've pasted my config — Let's go</button>
+  </div>
+</div>
+
+<!-- ═══ HEADER ════════════════════════════════════════════════════════════════ -->
+<div class="header">
+  <div class="logo">
+    <div class="logo-icon">✉</div>
+    Email Campaign Manager
+  </div>
+  <div class="tabs">
+    <button class="tab active" id="tab-tracker" onclick="switchView('tracker')">Campaign Tracker</button>
+    <button class="tab" id="tab-builder" onclick="switchView('builder')">Email Builder</button>
+  </div>
+  <div class="header-actions">
+    <div style="display:flex;align-items:center;gap:8px;padding:4px 12px;background:#1e293b;border-radius:20px">
+      <div style="width:26px;height:26px;background:#14b8a6;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff" id="user-avatar">U</div>
+      <span style="color:#e2e8f0;font-size:12px;font-weight:500" id="user-name-display">...</span>
+    </div>
+    <button class="btn-ghost" onclick="firebase.auth().signOut()">Sign Out</button>
+    <div class="sync-pill">
+      <div class="sync-dot" id="sync-dot"></div>
+      <span id="sync-label">Connecting…</span>
+    </div>
+    <button class="btn-ghost" onclick="exportCSV()">Export CSV</button>
+    <button class="btn-primary" onclick="openAddModal()">+ New Campaign</button>
+  </div>
+</div>
+
+<!-- ═══ MAIN ══════════════════════════════════════════════════════════════════ -->
+<div class="main" id="main">
+
+  <!-- Loading -->
+  <div class="loading" id="loading-screen">
+    <div class="spinner"></div>
+    <div style="font-size:13px;color:#64748b">Connecting to Firebase…</div>
+  </div>
+
+  <!-- TRACKER VIEW -->
+  <div id="view-tracker" class="tracker-wrap hidden">
+    <div class="tracker-header">
+      <div class="tracker-title">Campaigns</div>
+      <div class="campaign-count" id="campaign-count">0</div>
+      <input class="search-box" type="text" placeholder="Search SFMC name, subject, offer…" id="search-input" oninput="renderTracker()">
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th>Deploy Date</th>
+            <th>Ver</th>
+            <th>Day</th>
+            <th>Send Time (ET)</th>
+            <th>SFMC Campaign Name</th>
+            <th>Subject Line</th>
+            <th>Preheader</th>
+            <th>Segment</th>
+            <th>Category</th>
+            <th>Offer</th>
+            <th>RDM/NRDM</th>
+            <th>DE Workflow</th>
+            <th>QA</th>
+            <th>Mkt ✓</th>
+            <th>Blocks</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="tracker-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- BUILDER VIEW -->
+  <div id="view-builder" class="builder-layout hidden">
+    <div class="builder-sidebar" id="sidebar-content">
+      <div class="no-campaign" style="height:100%;display:flex">
+        <div style="font-size:36px;opacity:.25">✉</div>
+        <div style="font-size:13px;text-align:center">Select a campaign<br>from the tracker to build</div>
+        <button class="btn-primary" onclick="switchView('tracker')">Go to Tracker</button>
+      </div>
+    </div>
+    <div class="builder-main">
+      <div class="preview-header">
+        <div>
+          <div class="preview-title" id="preview-title">Email Builder</div>
+          <div class="preview-subtitle" id="preview-subtitle">Select a campaign to start building</div>
+        </div>
+        <div class="preview-actions">
+          <button class="btn-ghost" onclick="switchView('tracker')">← Back to Tracker</button>
+        </div>
+      </div>
+      <div class="builder-preview">
+        <div class="email-canvas" id="email-canvas">
+          <div style="padding:40px;text-align:center;color:#94a3b8;font-size:13px">Select a campaign to preview and build its email layout</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ CAMPAIGN MODAL ════════════════════════════════════════════════════════ -->
+<div class="modal-overlay hidden" id="campaign-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="modal-title">New Campaign</div>
+      <button class="modal-close" onclick="closeModal('campaign-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-row">
+        <div class="modal-group">
+          <label class="modal-label">Send Status</label>
+          <select class="modal-input" id="f-status">
+            <option>New</option>
+            <option>Scheduled and Complete</option>
+            <option>Marketing Approved</option>
+            <option>Proofing Complete &amp; Awaiting Marketing</option>
+            <option>PR Approved &amp; Ready for Proofing</option>
+            <option>PR Complete - Ready for Edits</option>
+          </select>
+        </div>
+        <div class="modal-group">
+          <label class="modal-label">Deployment Date</label>
+          <input class="modal-input" type="text" id="f-date" placeholder="MM/DD/YY">
+        </div>
+      </div>
+      <div class="modal-row">
+        <div class="modal-group">
+          <label class="modal-label">Version</label>
+          <input class="modal-input" type="text" id="f-version" placeholder="V1">
+        </div>
+        <div class="modal-group">
+          <label class="modal-label">Day of Week</label>
+          <select class="modal-input" id="f-day">
+            <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
+            <option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-row">
+        <div class="modal-group">
+          <label class="modal-label">Send Time East (ET)</label>
+          <input class="modal-input" type="text" id="f-time-east" placeholder="7:15 AM">
+        </div>
+        <div class="modal-group">
+          <label class="modal-label">Send Time West override</label>
+          <input class="modal-input" type="text" id="f-time-west" placeholder="3:00 PM or leave blank">
+        </div>
+      </div>
+      <div class="modal-group">
+        <label class="modal-label">SFMC Campaign Name</label>
+        <input class="modal-input" type="text" id="f-sfmc" placeholder="033026_NRDM_XCAT_VERAEDITORIAL_NS_BAL_V1">
+      </div>
+      <div class="modal-group">
+        <label class="modal-label">Subject Line</label>
+        <input class="modal-input" type="text" id="f-subject" placeholder="Email subject line…">
+      </div>
+      <div class="modal-group">
+        <label class="modal-label">Preheader (APT)</label>
+        <input class="modal-input" type="text" id="f-preheader" placeholder="Preheader / preview text…">
+      </div>
+      <div class="modal-row">
+        <div class="modal-group">
+          <label class="modal-label">Segment</label>
+          <select class="modal-input" id="f-segment">
+            <option>BAL</option><option>F2BAL</option><option>NTHBAL</option>
+            <option>F2NTHBAL</option><option>BESTCDLAFF</option><option>F2BESTCDLA</option><option>Other</option>
+          </select>
+        </div>
+        <div class="modal-group">
+          <label class="modal-label">Category</label>
+          <input class="modal-input" type="text" id="f-category" placeholder="CRS, CDL, TBC…">
+        </div>
+      </div>
+      <div class="modal-row">
+        <div class="modal-group">
+          <label class="modal-label">Offer</label>
+          <input class="modal-input" type="text" id="f-offer" placeholder="350CRSEE, B1G1ALLCDL…">
+        </div>
+        <div class="modal-group">
+          <label class="modal-label">Shipping</label>
+          <select class="modal-input" id="f-shipping">
+            <option>NS</option><option>FS</option><option>Other</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-row">
+        <div class="modal-group">
+          <label class="modal-label">RDM vs NRDM</label>
+          <select class="modal-input" id="f-rdm">
+            <option>RDM</option><option>NRDM</option><option>RDMFH</option>
+          </select>
+        </div>
+        <div class="modal-group">
+          <label class="modal-label">DE Workflow</label>
+          <select class="modal-input" id="f-de">
+            <option>DEs Created</option><option>DEs Refreshed</option><option>NA</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-row">
+        <div class="modal-group">
+          <label class="modal-label">Build Review / Copy Note</label>
+          <select class="modal-input" id="f-build-review">
+            <option>Build Review</option><option>Copy Note</option>
+          </select>
+        </div>
+        <div class="modal-group">
+          <label class="modal-label">Send Classification</label>
+          <input class="modal-input" type="text" id="f-send-class" placeholder="Default Commercial/Marketing…">
+        </div>
+      </div>
+      <div class="modal-group">
+        <label class="modal-label">Deployment Short Name</label>
+        <input class="modal-input" type="text" id="f-short-name" placeholder="033026_350CRSEE_V1">
+      </div>
+      <div class="modal-group">
+        <label class="modal-label">Campaign Notes</label>
+        <textarea class="modal-input" id="f-notes" placeholder="Any additional notes…"></textarea>
+      </div>
+      <div class="modal-row">
+        <div class="modal-group">
+          <label class="modal-label" style="display:flex;align-items:center;gap:6px">
+            <input type="checkbox" id="f-qa" style="accent-color:#14b8a6"> QA Complete
+          </label>
+        </div>
+        <div class="modal-group">
+          <label class="modal-label" style="display:flex;align-items:center;gap:6px">
+            <input type="checkbox" id="f-mkt" style="accent-color:#14b8a6"> Marketing Sign Off
+          </label>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-cancel" onclick="closeModal('campaign-modal')">Cancel</button>
+      <button class="btn-save" onclick="saveCampaignModal()">Save Campaign</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ BLOCK MODAL ═══════════════════════════════════════════════════════════ -->
+<div class="modal-overlay hidden" id="block-modal">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header">
+      <div class="modal-title" id="block-modal-title">Add Email Block</div>
+      <button class="modal-close" onclick="closeModal('block-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-row">
+        <div class="modal-group">
+          <label class="modal-label">Block Type</label>
+          <select class="modal-input" id="b-type">
+            <option value="BANNER">BANNER</option>
+            <option value="MF">MAIN FEATURE (MF)</option>
+            <option value="SUB1">SUB 1</option>
+            <option value="SUB2">SUB 2</option>
+            <option value="SUB3">SUB 3</option>
+            <option value="SUB4">SUB 4</option>
+            <option value="SUB5">SUB 5</option>
+            <option value="FOOTER">FOOTER</option>
+          </select>
+        </div>
+        <div class="modal-group">
+          <label class="modal-label">Segment</label>
+          <input class="modal-input" type="text" id="b-segment" placeholder="BAL, F2BAL…">
+        </div>
+      </div>
+      <div class="modal-group">
+        <label class="modal-label">Promo / Asset Description</label>
+        <input class="modal-input" type="text" id="b-asset" placeholder="TO! $5.95 Body Wash / Body Lotion EE">
+      </div>
+      <div class="modal-group">
+        <label class="modal-label">Landing Page URL</label>
+        <input class="modal-input" type="text" id="b-url" placeholder="https://www.bathandbodyworks.com/…">
+      </div>
+      <div class="modal-group">
+        <label class="modal-label">Image File Name</label>
+        <input class="modal-input" type="text" id="b-img" placeholder="sp3_001122159_bc_eml_mf_01_00.jpg">
+      </div>
+      <div class="modal-group">
+        <label class="modal-label">Image Preview URL (optional)</label>
+        <input class="modal-input" type="text" id="b-img-url" placeholder="https://author-p80104...adobeaemcloud.com/...jpg">
+        <div id="b-img-preview-wrap" style="margin-top:8px;display:none">
+          <img id="b-img-preview" style="max-width:100%;border-radius:6px;border:1px solid #e2e8f0" />
+        </div>
+      </div>
+      <div class="modal-group">
+        <label class="modal-label">Notes (SIMP SUITE, CTA, Final Hours, etc.)</label>
+        <textarea class="modal-input" id="b-notes" placeholder="SIMP SUITE&#10;CTA: SHOP"></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-cancel" onclick="closeModal('block-modal')">Cancel</button>
+      <button class="btn-save" onclick="saveBlock()">Save Block</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+  const firebaseConfig = {
+    apiKey:            "AIzaSyA1HO7DC7QaWiibjBULcl1kDwVzTR_0-HU",
+    authDomain:        "email-wireframe-smartsheets-db.firebaseapp.com",
+    projectId:         "email-wireframe-smartsheets-db",
+    storageBucket:     "email-wireframe-smartsheets-db.firebasestorage.app",
+    messagingSenderId: "211565082902",
+    appId:             "1:211565082902:web:b7489aa8d92ebe0e18f837"
+  };
+   
+  // Declare everything first
+  const IS_CONFIGURED = firebaseConfig.apiKey !== "YOUR_API_KEY";
+  let db = null;
+  let campaigns = [];
+  let selectedId = null;
+  let editingCampaignId = null;
+  let editingBlockIndex = null;
+  let currentView = 'tracker';
+  const COLLECTION = 'campaigns';
+  let currentUser = null;
+   
+  // Initialize Firebase immediately before anything else
+  if (IS_CONFIGURED) {
+    firebase.initializeApp(firebaseConfig);
+  }
+   
+  // ─── SETUP SCREEN ────────────────────────────────────────────────────────────
+  function dismissSetup() {
+    document.getElementById('setup-screen').classList.add('hidden');
+  }
+  if (IS_CONFIGURED) {
+    document.getElementById('setup-screen').classList.add('hidden');
+  }
+   
+  // ─── SYNC STATUS ─────────────────────────────────────────────────────────────
+  function setSyncStatus(state, label) {
+    document.getElementById('sync-dot').className = 'sync-dot ' + state;
+    document.getElementById('sync-label').textContent = label;
+  }
+   
+  // ─── AUTH LOGIC ───────────────────────────────────────────────────────────────
+  function authSwitchTab(tab) {
+    const isLogin = tab === 'login';
+    document.getElementById('auth-tab-login').style.background = isLogin ? '#1e293b' : 'transparent';
+    document.getElementById('auth-tab-login').style.color = isLogin ? '#fff' : '#64748b';
+    document.getElementById('auth-tab-signup').style.background = isLogin ? 'transparent' : '#1e293b';
+    document.getElementById('auth-tab-signup').style.color = isLogin ? '#64748b' : '#fff';
+    document.getElementById('auth-name-wrap').style.display = isLogin ? 'none' : 'block';
+    document.getElementById('auth-submit-btn').textContent = isLogin ? 'Sign In' : 'Create Account';
+    document.getElementById('auth-switch-text').textContent = isLogin ? "Don't have an account?" : 'Already have an account?';
+    document.getElementById('auth-switch-btn').textContent = isLogin ? 'Create one' : 'Sign in';
+    document.getElementById('auth-switch-btn').onclick = () => authSwitchTab(isLogin ? 'signup' : 'login');
+    document.getElementById('auth-error').style.display = 'none';
+  }
+   
+  function authShowError(msg) {
+    const el = document.getElementById('auth-error');
+    el.textContent = msg;
+    el.style.display = 'block';
+  }
+   
+  async function authSubmit() {
+    const email = document.getElementById('auth-email').value.trim();
+    const password = document.getElementById('auth-password').value;
+    const name = document.getElementById('auth-name').value.trim();
+    const isLogin = document.getElementById('auth-submit-btn').textContent === 'Sign In';
+    if (!email || !password) { authShowError('Please enter your email and password.'); return; }
+    if (!isLogin && !name) { authShowError('Please enter your full name.'); return; }
+    document.getElementById('auth-submit-btn').textContent = isLogin ? 'Signing in…' : 'Creating account…';
+    document.getElementById('auth-submit-btn').disabled = true;
+    try {
+      if (isLogin) {
+        await firebase.auth().signInWithEmailAndPassword(email, password);
+      } else {
+        const cred = await firebase.auth().createUserWithEmailAndPassword(email, password);
+        await cred.user.updateProfile({ displayName: name });
+        await db.collection('users').doc(cred.user.uid).set({
+          name, email, role: 'viewer', createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+      }
+    } catch(e) {
+      let msg = e.message;
+      if (e.code === 'auth/email-already-in-use') msg = 'An account with this email already exists.';
+      if (e.code === 'auth/wrong-password') msg = 'Incorrect password.';
+      if (e.code === 'auth/user-not-found') msg = 'No account found with this email.';
+      if (e.code === 'auth/weak-password') msg = 'Password must be at least 6 characters.';
+      if (e.code === 'auth/invalid-email') msg = 'Please enter a valid email address.';
+      if (e.code === 'auth/invalid-credential') msg = 'Incorrect email or password.';
+      authShowError(msg);
+      document.getElementById('auth-submit-btn').textContent = isLogin ? 'Sign In' : 'Create Account';
+      document.getElementById('auth-submit-btn').disabled = false;
+    }
+  }
+   
+  firebase.auth().onAuthStateChanged(user => {
+    currentUser = user;
+    if (user) {
+      document.getElementById('auth-screen').style.display = 'none';
+      document.getElementById('user-name-display').textContent = user.displayName || user.email;
+      const letter = (user.displayName || user.email || 'U')[0].toUpperCase();
+      document.getElementById('user-avatar').textContent = letter;
+      if (!db) initFirebase();
+    } else {
+      document.getElementById('auth-screen').style.display = 'flex';
+    }
+  });
+   
+  // ─── FIREBASE INIT & REAL-TIME LISTENER ──────────────────────────────────────
+  function initFirebase() {
+    if (!IS_CONFIGURED) {
+      setSyncStatus('error', 'Not configured');
+      document.getElementById('loading-screen').classList.add('hidden');
+      switchView('tracker');
+      return;
+    }
+    try {
+      db = firebase.firestore();
+      setSyncStatus('', 'Connecting…');
+      db.collection(COLLECTION).onSnapshot(snapshot => {
+        campaigns = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        campaigns.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+        document.getElementById('loading-screen').classList.add('hidden');
+        setSyncStatus('live', 'Live — synced');
+        renderTracker();
+        if (document.getElementById('view-tracker').classList.contains('hidden') && currentView !== 'builder') {
+          switchView('tracker');
+        }
+        if (currentView === 'builder' && selectedId) {
+          const c = campaigns.find(x => x.id === selectedId);
+          if (c) { renderSidebar(c); renderCanvas(c); }
+        }
+      }, err => {
+        console.error(err);
+        setSyncStatus('error', 'Connection error');
+        showToast('Firebase error: ' + err.message, 'error');
+      });
+    } catch(e) {
+      setSyncStatus('error', 'Init failed');
+      console.error(e);
+    }
+  }
+   
+  // ─── FIRESTORE CRUD ──────────────────────────────────────────────────────────
+  async function dbAdd(data) {
+    setSyncStatus('saving', 'Saving…');
+    const doc = await db.collection(COLLECTION).add({
+      ...data, blocks: data.blocks || [],
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    return doc.id;
+  }
+  async function dbUpdate(id, data) {
+    setSyncStatus('saving', 'Saving…');
+    await db.collection(COLLECTION).doc(id).update({
+      ...data, updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+  }
+  async function dbDelete(id) {
+    await db.collection(COLLECTION).doc(id).delete();
+  }
+   
+  // ─── STYLE MAPS ──────────────────────────────────────────────────────────────
+  const statusClass = {
+    'Scheduled and Complete': 's-complete',
+    'Marketing Approved': 's-mkt-approved',
+    'Proofing Complete & Awaiting Marketing': 's-proofing',
+    'PR Approved & Ready for Proofing': 's-pr-approved',
+    'PR Complete - Ready for Edits': 's-pr-complete',
+    'New': 's-new'
+  };
+  const rdmClass = { RDM:'rdm-rdm', NRDM:'rdm-nrdm', RDMFH:'rdm-rdmfh' };
+  const blockTypeClass = { BANNER:'bt-banner', MF:'bt-mf', SUB1:'bt-sub', SUB2:'bt-sub', SUB3:'bt-sub', SUB4:'bt-sub', SUB5:'bt-sub', FOOTER:'bt-footer' };
+  const blockTypeLabel = { BANNER:'Banner', MF:'Main Feature', SUB1:'Sub 1', SUB2:'Sub 2', SUB3:'Sub 3', SUB4:'Sub 4', SUB5:'Sub 5', FOOTER:'Footer' };
+   
+  // ─── VIEW SWITCHING ───────────────────────────────────────────────────────────
+  function switchView(view) {
+    currentView = view;
+    document.getElementById('view-tracker').classList.toggle('hidden', view !== 'tracker');
+    document.getElementById('view-builder').classList.toggle('hidden', view !== 'builder');
+    document.getElementById('tab-tracker').classList.toggle('active', view === 'tracker');
+    document.getElementById('tab-builder').classList.toggle('active', view === 'builder');
+    if (view === 'tracker') renderTracker();
+  }
+   
+  // ─── TRACKER ─────────────────────────────────────────────────────────────────
+  function renderTracker() {
+    const q = (document.getElementById('search-input').value || '').toLowerCase();
+    const filtered = campaigns.filter(c =>
+      !q || [c.sfmc, c.subject, c.category, c.offer, c.segment, c.preheader].join(' ').toLowerCase().includes(q)
+    );
+    document.getElementById('campaign-count').textContent = filtered.length;
+    document.getElementById('tracker-body').innerHTML = filtered.map(c => `
+      <tr onclick="openBuilder('${esc(c.id)}')">
+        <td><span class="status-badge ${statusClass[c.status] || 's-new'}">${esc(c.status)}</span></td>
+        <td><strong>${esc(c.date || '')}</strong></td>
+        <td>${esc(c.version || '')}</td>
+        <td>${esc(c.day || '')}</td>
+        <td style="font-size:12px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.timeEast || '')}</td>
+        <td style="max-width:220px;font-family:monospace;font-size:11px;color:#475569;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.sfmc || '')}</td>
+        <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.subject || '')}</td>
+        <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#64748b;font-size:12px">${esc(c.preheader || '')}</td>
+        <td><strong style="font-size:12px">${esc(c.segment || '')}</strong></td>
+        <td><span style="background:#f1f5f9;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600">${esc(c.category || '')}</span></td>
+        <td style="font-size:12px;color:#64748b">${esc(c.offer || '')}</td>
+        <td><span class="rdm-badge ${rdmClass[c.rdm] || 'rdm-rdm'}">${esc(c.rdm || '')}</span></td>
+        <td style="font-size:12px;color:#64748b">${esc(c.de || '')}</td>
+        <td><span class="check-icon ${c.qa ? 'check-yes' : 'check-no'}">${c.qa ? '✓' : '—'}</span></td>
+        <td><span class="check-icon ${c.mkt ? 'check-yes' : 'check-no'}">${c.mkt ? '✓' : '—'}</span></td>
+        <td style="font-size:12px;color:#64748b">${(c.blocks || []).length} block${(c.blocks || []).length !== 1 ? 's' : ''}</td>
+        <td onclick="event.stopPropagation()">
+          <div style="display:flex;gap:5px">
+            <button class="edit-btn" onclick="openBuilder('${esc(c.id)}')">Build</button>
+            <button class="edit-btn" onclick="openEditModal('${esc(c.id)}')">Edit</button>
+            <button class="edit-btn danger" onclick="deleteCampaign('${esc(c.id)}')">Del</button>
+          </div>
+        </td>
+      </tr>
+    `).join('') || '<tr><td colspan="17" style="text-align:center;padding:40px;color:#94a3b8">No campaigns yet — click "+ New Campaign" to add one</td></tr>';
+  }
+   
+  // ─── BUILDER ─────────────────────────────────────────────────────────────────
+  function openBuilder(id) {
+    selectedId = id;
+    const c = campaigns.find(x => x.id === id);
+    if (!c) return;
+    switchView('builder');
+    renderSidebar(c);
+    renderCanvas(c);
+    document.getElementById('preview-title').textContent = c.sfmc || 'Campaign';
+    document.getElementById('preview-subtitle').textContent = `${c.date || ''} · ${c.version || ''} · ${c.segment || ''} · ${c.day || ''}`;
+  }
+   
+  function renderSidebar(c) {
+    const id = c.id;
+    document.getElementById('sidebar-content').innerHTML = `
+      <div class="sidebar-section">
+        <div class="section-title">📋 Campaign Info</div>
+        <div class="field-group">
+          <label class="field-label">Send Status</label>
+          <select class="field-input" onchange="updateField('${id}','status',this.value)">
+            ${['New','Scheduled and Complete','Marketing Approved','Proofing Complete & Awaiting Marketing','PR Approved & Ready for Proofing','PR Complete - Ready for Edits'].map(s=>`<option ${c.status===s?'selected':''} >${esc(s)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field-row">
+          <div class="field-group"><label class="field-label">Deploy Date</label><input class="field-input" value="${esc(c.date||'')}" onchange="updateField('${id}','date',this.value)"></div>
+          <div class="field-group"><label class="field-label">Version</label><input class="field-input" value="${esc(c.version||'')}" onchange="updateField('${id}','version',this.value)"></div>
+        </div>
+        <div class="field-group"><label class="field-label">Subject Line</label><input class="field-input" value="${esc(c.subject||'')}" onchange="updateField('${id}','subject',this.value)"></div>
+        <div class="field-group"><label class="field-label">Preheader</label><input class="field-input" value="${esc(c.preheader||'')}" onchange="updateField('${id}','preheader',this.value)"></div>
+      </div>
+      <div class="sidebar-section">
+        <div class="section-title">🎯 Targeting</div>
+        <div class="field-row">
+          <div class="field-group"><label class="field-label">Segment</label><input class="field-input" value="${esc(c.segment||'')}" onchange="updateField('${id}','segment',this.value)"></div>
+          <div class="field-group"><label class="field-label">RDM/NRDM</label>
+            <select class="field-input" onchange="updateField('${id}','rdm',this.value)">
+              ${['RDM','NRDM','RDMFH'].map(r=>`<option ${c.rdm===r?'selected':''} >${r}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field-group"><label class="field-label">Send Time (ET)</label><input class="field-input" value="${esc(c.timeEast||'')}" onchange="updateField('${id}','timeEast',this.value)"></div>
+          <div class="field-group"><label class="field-label">Category</label><input class="field-input" value="${esc(c.category||'')}" onchange="updateField('${id}','category',this.value)"></div>
+        </div>
+        <div class="field-group"><label class="field-label">Offer Code</label><input class="field-input" value="${esc(c.offer||'')}" onchange="updateField('${id}','offer',this.value)"></div>
+      </div>
+      <div class="sidebar-section">
+        <div class="section-title">✅ QA &amp; Approvals</div>
+        <div class="qa-check"><label><input type="checkbox" ${c.qa?'checked':''} onchange="updateField('${id}','qa',this.checked)"> QA Complete</label></div>
+        <div class="qa-check"><label><input type="checkbox" ${c.mkt?'checked':''} onchange="updateField('${id}','mkt',this.checked)"> Marketing Sign Off</label></div>
+        <div class="field-group" style="margin-top:8px">
+          <label class="field-label">Build Review / Copy Note</label>
+          <select class="field-input" onchange="updateField('${id}','buildReview',this.value)">
+            ${['Build Review','Copy Note'].map(b=>`<option ${c.buildReview===b?'selected':''} >${b}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field-group">
+          <label class="field-label">DE Workflow</label>
+          <select class="field-input" onchange="updateField('${id}','de',this.value)">
+            ${['DEs Created','DEs Refreshed','NA'].map(d=>`<option ${c.de===d?'selected':''} >${d}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="sidebar-section">
+        <div class="section-title">📝 Notes</div>
+        <textarea class="field-input" style="height:80px;resize:vertical" onchange="updateField('${id}','notes',this.value)">${esc(c.notes||'')}</textarea>
+      </div>
+    `;
+  }
+   
+  function renderCanvas(c) {
+    const blocks = c.blocks || [];
+    const id = c.id;
+    const blocksHTML = blocks.map((b, i) => `
+      <div class="email-block">
+        <div class="block-header">
+          <span class="block-type-label ${blockTypeClass[b.type] || 'bt-sub'}">${blockTypeLabel[b.type] || b.type}</span>
+          ${b.segment ? `<span style="font-size:11px;color:#64748b;background:#f1f5f9;padding:2px 6px;border-radius:4px">${esc(b.segment)}</span>` : ''}
+          <span style="margin-left:auto;font-size:11px;color:#94a3b8">#${i+1}</span>
+        </div>
+        <div class="block-body">
+          <div class="block-asset">${b.asset ? esc(b.asset) : '<span style="color:#94a3b8;font-style:italic">No asset description</span>'}</div>
+          ${b.url ? `<div class="block-detail"><span class="block-detail-label">URL</span><a href="${esc(b.url)}" target="_blank" style="color:#0891b2;word-break:break-all;font-size:11px">${esc(b.url)}</a></div>` : ''}
+          ${b.img ? `<div class="block-img" onclick="navigator.clipboard.writeText('${esc(b.img)}');this.style.background='#d1fae5';setTimeout(()=>this.style.background='',1000)" title="Click to copy filename" style="cursor:pointer">📁 ${esc(b.img)}</div>` : ''}
+          ${b.imgUrl ? `
+<div style="margin:8px 0">
+  <a href="${b.url || b.imgUrl || '#'}" target="_blank">
+    <img 
+      src="${b.imgUrl}" 
+      style="max-width:100%;border-radius:6px;border:1px solid #e2e8f0;cursor:pointer"
+      title="Click to open link"
+    >
+  </a>
+  <div style="font-size:10px;color:#94a3b8;margin-top:4px;text-align:center">
+    Click image to open URL
+  </div>
+</div>
+` : ''}
+          ${b.notes ? `<div class="block-detail"><span class="block-detail-label">Notes</span><span class="block-detail-val" style="white-space:pre-line">${esc(b.notes)}</span></div>` : ''}
+        </div>
+        <div class="block-actions">
+          <button class="block-btn" onclick="editBlock('${id}',${i})">Edit</button>
+          ${i > 0 ? `<button class="block-btn" onclick="moveBlock('${id}',${i},-1)">↑ Up</button>` : ''}
+          ${i < blocks.length-1 ? `<button class="block-btn" onclick="moveBlock('${id}',${i},1)">↓ Down</button>` : ''}
+          <button class="block-btn danger" onclick="deleteBlock('${id}',${i})">Remove</button>
+        </div>
+      </div>
+    `).join('');
+    document.getElementById('email-canvas').innerHTML = `
+      <div class="email-meta">
+        <strong>${esc(c.sfmc || '')}</strong>
+        ${esc(c.subject || '(No subject)')} &nbsp;|&nbsp; ${esc(c.segment || '')} &nbsp;|&nbsp; ${esc(c.date || '')}
+      </div>
+      ${blocksHTML}
+      <div class="add-block-btn" onclick="addBlockModal('${id}')">+ Add Email Block</div>
+    `;
+  }
+   
+  async function updateField(id, field, val) {
+    try { await dbUpdate(id, { [field]: val }); }
+    catch(e) { showToast('Save failed: ' + e.message, 'error'); }
+  }
+   
+  function addBlockModal(campId) {
+    selectedId = campId;
+    editingBlockIndex = null;
+    const c = campaigns.find(x => x.id === campId);
+    document.getElementById('block-modal-title').textContent = 'Add Email Block';
+    document.getElementById('b-type').value = 'BANNER';
+    document.getElementById('b-segment').value = c ? (c.segment || '') : '';
+    document.getElementById('b-asset').value = '';
+    document.getElementById('b-url').value = '';
+    document.getElementById('b-img').value = '';
+    document.getElementById('b-notes').value = '';
+    document.getElementById('block-modal').classList.remove('hidden');
+    document.getElementById('b-img-url').value = '';
+document.getElementById('b-img-preview-wrap').style.display = 'none';
+  }
+   
+  function editBlock(campId, index) {
+    const c = campaigns.find(x => x.id === campId);
+    if (!c) return;
+    const b = c.blocks[index];
+    selectedId = campId;
+    editingBlockIndex = index;
+    document.getElementById('block-modal-title').textContent = 'Edit Block';
+    document.getElementById('b-type').value = b.type || 'BANNER';
+    document.getElementById('b-segment').value = b.segment || '';
+    document.getElementById('b-asset').value = b.asset || '';
+    document.getElementById('b-url').value = b.url || '';
+    document.getElementById('b-img-url').value = b.imgUrl || '';
+const pw = document.getElementById('b-img-preview-wrap');
+const pi = document.getElementById('b-img-preview');
+if (b.imgUrl) { pi.src = b.imgUrl; pw.style.display = 'block'; } 
+else { pw.style.display = 'none'; }
+    document.getElementById('b-img').value = b.img || '';
+    document.getElementById('b-notes').value = b.notes || '';
+    document.getElementById('block-modal').classList.remove('hidden');
+  }
+   
+  async function saveBlock() {
+    const c = campaigns.find(x => x.id === selectedId);
+    if (!c) return;
+    const block = {
+      type: document.getElementById('b-type').value,
+      segment: document.getElementById('b-segment').value,
+      asset: document.getElementById('b-asset').value,
+      url: document.getElementById('b-url').value,
+      img: document.getElementById('b-img').value,
+      imgUrl: document.getElementById('b-img-url').value, 
+      notes: document.getElementById('b-notes').value,
+    };
+    const newBlocks = [...(c.blocks || [])];
+    if (editingBlockIndex !== null) { newBlocks[editingBlockIndex] = block; }
+    else { newBlocks.push(block); }
+    closeModal('block-modal');
+    try { await dbUpdate(selectedId, { blocks: newBlocks }); showToast('Block saved', 'success'); }
+    catch(e) { showToast('Error saving block: ' + e.message, 'error'); }
+  }
+   
+  async function moveBlock(id, index, dir) {
+    const c = campaigns.find(x => x.id === id);
+    if (!c) return;
+    const blocks = [...(c.blocks || [])];
+    const ni = index + dir;
+    if (ni < 0 || ni >= blocks.length) return;
+    [blocks[index], blocks[ni]] = [blocks[ni], blocks[index]];
+    try { await dbUpdate(id, { blocks }); } catch(e) { showToast('Error: ' + e.message, 'error'); }
+  }
+   
+  async function deleteBlock(id, index) {
+    if (!confirm('Remove this block?')) return;
+    const c = campaigns.find(x => x.id === id);
+    if (!c) return;
+    const blocks = [...(c.blocks || [])];
+    blocks.splice(index, 1);
+    try { await dbUpdate(id, { blocks }); showToast('Block removed', 'success'); }
+    catch(e) { showToast('Error: ' + e.message, 'error'); }
+  }
+   
+  function openAddModal() {
+    editingCampaignId = null;
+    document.getElementById('modal-title').textContent = 'New Campaign';
+    populateCampForm(null);
+    document.getElementById('campaign-modal').classList.remove('hidden');
+  }
+   
+  function openEditModal(id) {
+    const c = campaigns.find(x => x.id === id);
+    if (!c) return;
+    editingCampaignId = id;
+    document.getElementById('modal-title').textContent = 'Edit Campaign';
+    populateCampForm(c);
+    document.getElementById('campaign-modal').classList.remove('hidden');
+  }
+   
+  function populateCampForm(c) {
+    const set = (id, val) => { document.getElementById(id).value = val || ''; };
+    set('f-status', c?.status || 'New');
+    set('f-date', c?.date || '');
+    set('f-version', c?.version || 'V1');
+    set('f-day', c?.day || 'Monday');
+    set('f-time-east', c?.timeEast || '7:15 AM');
+    set('f-time-west', c?.timeWest || '');
+    set('f-sfmc', c?.sfmc || '');
+    set('f-subject', c?.subject || '');
+    set('f-preheader', c?.preheader || '');
+    set('f-segment', c?.segment || 'BAL');
+    set('f-category', c?.category || '');
+    set('f-offer', c?.offer || '');
+    set('f-shipping', c?.shipping || 'NS');
+    set('f-rdm', c?.rdm || 'RDM');
+    set('f-de', c?.de || 'DEs Created');
+    set('f-build-review', c?.buildReview || 'Build Review');
+    set('f-send-class', c?.sendClass || 'Default Commercial/Marketing/Default - M or O');
+    set('f-short-name', c?.shortName || '');
+    set('f-notes', c?.notes || '');
+    document.getElementById('f-qa').checked = !!c?.qa;
+    document.getElementById('f-mkt').checked = !!c?.mkt;
+  }
+   
+  async function saveCampaignModal() {
+    const data = {
+      status: document.getElementById('f-status').value,
+      date: document.getElementById('f-date').value,
+      version: document.getElementById('f-version').value,
+      day: document.getElementById('f-day').value,
+      timeEast: document.getElementById('f-time-east').value,
+      timeWest: document.getElementById('f-time-west').value,
+      sfmc: document.getElementById('f-sfmc').value,
+      subject: document.getElementById('f-subject').value,
+      preheader: document.getElementById('f-preheader').value,
+      segment: document.getElementById('f-segment').value,
+      category: document.getElementById('f-category').value,
+      offer: document.getElementById('f-offer').value,
+      shipping: document.getElementById('f-shipping').value,
+      rdm: document.getElementById('f-rdm').value,
+      de: document.getElementById('f-de').value,
+      buildReview: document.getElementById('f-build-review').value,
+      sendClass: document.getElementById('f-send-class').value,
+      shortName: document.getElementById('f-short-name').value,
+      notes: document.getElementById('f-notes').value,
+      qa: document.getElementById('f-qa').checked,
+      mkt: document.getElementById('f-mkt').checked,
+    };
+    closeModal('campaign-modal');
+    try {
+      if (editingCampaignId) {
+        await dbUpdate(editingCampaignId, data);
+        showToast('Campaign updated ✓', 'success');
+      } else {
+        data.blocks = [];
+        await dbAdd(data);
+        showToast('Campaign added ✓', 'success');
+      }
+    } catch(e) { showToast('Error saving: ' + e.message, 'error'); }
+  }
+   
+  async function deleteCampaign(id) {
+    if (!confirm('Delete this campaign? This cannot be undone.')) return;
+    try {
+      await dbDelete(id);
+      if (selectedId === id) { selectedId = null; if (currentView === 'builder') switchView('tracker'); }
+      showToast('Campaign deleted', 'success');
+    } catch(e) { showToast('Error deleting: ' + e.message, 'error'); }
+  }
+   
+  function exportCSV() {
+    const hdr = ['Status','Date','Version','Day','Send Time ET','SFMC Name','Subject','Preheader','Segment','Category','Offer','Shipping','RDM','DE','Build Review','Short Name','QA','Mkt Sign Off','Notes'];
+    const rows = campaigns.map(c => [c.status,c.date,c.version,c.day,c.timeEast,c.sfmc,c.subject,c.preheader,c.segment,c.category,c.offer,c.shipping,c.rdm,c.de,c.buildReview,c.shortName,c.qa?'Yes':'No',c.mkt?'Yes':'No',c.notes].map(v => `"${(v||''). replace(/"/g,'""')}"`).join(','));
+    const blob = new Blob([[hdr.join(','),...rows].join('\n')],{type:'text/csv'});
+    const a = Object.assign(document.createElement('a'),{href:URL.createObjectURL(blob),download:'email_campaigns.csv'});
+    a.click();
+  }
+   
+  function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+   
+  function esc(s) {
+    return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+   
+  // Live image preview in block modal
+document.getElementById('b-img-url').addEventListener('input', function() {
+  const wrap = document.getElementById('b-img-preview-wrap');
+  const img = document.getElementById('b-img-preview');
+  if (this.value) {
+    img.src = this.value;
+    wrap.style.display = 'block';
+    img.onerror = () => { wrap.style.display = 'none'; };
+  } else {
+    wrap.style.display = 'none';
+  }
+});
+  let toastTimer;
+  function showToast(msg, type='success') {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'toast ' + type + ' show';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+
+    
+  }
+
+  console.log(b.imgUrl)
+
+  // ─── INIT ─────────────────────────────────────────────────────────────────────
+  initFirebase();
+  </script>
+ 
+</body>
+</html>
